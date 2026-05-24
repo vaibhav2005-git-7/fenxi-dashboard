@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Fenxi Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0b0f1a; --surface: #131929; --border: rgba(255,255,255,0.07);
+      --teal: #00d4aa; --teal-dim: rgba(0,212,170,0.12); --text: #e8edf5;
+      --muted: #7a8ba0; --purple: #a78bfa; --amber: #fbbf24;
+    }
+    body { font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 2rem; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2.5rem; }
+    .logo { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.5px; }
+    .logo span { color: var(--teal); }
+    .badge { font-family: 'DM Mono', monospace; font-size: 0.75rem; background: var(--teal-dim); color: var(--teal); padding: 4px 12px; border-radius: 100px; border: 1px solid rgba(0,212,170,0.25); }
+    .last-updated { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+    .info-bar { font-family: 'DM Mono', monospace; font-size: 0.72rem; background: rgba(251,191,36,0.08); border: 1px solid rgba(251,191,36,0.2); color: var(--amber); padding: 10px 16px; border-radius: 8px; margin-bottom: 1.5rem; display: none; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem 1.5rem; }
+    .card-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 0.6rem; }
+    .card-value { font-family: 'DM Mono', monospace; font-size: 1.9rem; font-weight: 500; color: var(--text); line-height: 1; }
+    .card-value.teal { color: var(--teal); }
+    .card-change { font-size: 0.75rem; margin-top: 0.5rem; color: var(--teal); }
+    .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+    .chart-box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.5rem; }
+    .chart-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 1.25rem; }
+    .chart-wrap { position: relative; width: 100%; height: 240px; }
+    .bottom-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 700px) { .charts { grid-template-columns: 1fr; } .bottom-charts { grid-template-columns: 1fr; } body { padding: 1rem; } }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div>
+      <div class="logo">fen<span>xi</span> analytics</div>
+      <div class="last-updated" id="lastUpdated">loading...</div>
+    </div>
+    <div class="badge">● live</div>
+  </div>
+
+  <div class="info-bar" id="infoBar">
+    ⚠ Showing sample data locally. Deploy to Vercel to see your live Google Sheets data.
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="card-label">Total Sales</div><div class="card-value teal" id="totalSales">—</div><div class="card-change" id="avgSales">—</div></div>
+    <div class="card"><div class="card-label">Total Visitors</div><div class="card-value" id="totalVisitors">—</div><div class="card-change">all months</div></div>
+    <div class="card"><div class="card-label">Conversions</div><div class="card-value" id="totalConversions">—</div><div class="card-change">total signups</div></div>
+    <div class="card"><div class="card-label">Best Month</div><div class="card-value" id="bestMonth">—</div><div class="card-change" id="bestSales">in sales</div></div>
+  </div>
+
+  <div class="charts">
+    <div class="chart-box">
+      <div class="chart-title">Monthly Sales (₹)</div>
+      <div class="chart-wrap"><canvas id="salesChart" role="img" aria-label="Monthly sales bar chart">Monthly sales</canvas></div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">Conversions</div>
+      <div class="chart-wrap"><canvas id="convChart" role="img" aria-label="Monthly conversions">Conversions</canvas></div>
+    </div>
+  </div>
+
+  <div class="bottom-charts">
+    <div class="chart-box">
+      <div class="chart-title">Visitors vs Sales</div>
+      <div class="chart-wrap"><canvas id="visitorChart" role="img" aria-label="Visitors vs sales">Visitors vs sales</canvas></div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">Sales Share by Month</div>
+      <div class="chart-wrap" style="height:220px"><canvas id="pieChart" role="img" aria-label="Sales share">Sales share</canvas></div>
+    </div>
+  </div>
+
+  <script>
+    const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR1fm9-9wOdyX_kHCB6p5BBRgkl_zBD9NKwIC9Ba47yrYf14YtbfwQ9gyRAdIxx1Vib0bRRNb50utcg/pub?output=csv&gid=0';
+
+    const SAMPLE = {
+      months:      ['Jan','Feb','Mar','Apr','May','Jun'],
+      sales:       [12000,15000,11000,18000,22000,19000],
+      visitors:    [3200,4100,2900,5200,6100,5400],
+      conversions: [320,410,290,520,610,540]
+    };
+
+    const C = { teal:'#00d4aa', purple:'#a78bfa', amber:'#fbbf24', grid:'rgba(255,255,255,0.05)', text:'#7a8ba0' };
+    const baseOpts = {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid:{color:C.grid}, ticks:{color:C.text, font:{family:'DM Mono',size:11}} },
+        y: { grid:{color:C.grid}, ticks:{color:C.text, font:{family:'DM Mono',size:11}} }
+      }
+    };
+
+    let chartsBuilt = false;
+    const chartInstances = {};
+
+    function buildCharts(months, sales, visitors, conversions) {
+      if (chartsBuilt) {
+        chartInstances.sales.data.labels = months;
+        chartInstances.sales.data.datasets[0].data = sales;
+        chartInstances.sales.update();
+        chartInstances.conv.data.datasets[0].data = conversions;
+        chartInstances.conv.update();
+        return;
+      }
+      chartInstances.sales = new Chart(document.getElementById('salesChart'), {
+        type: 'bar',
+        data: { labels: months, datasets: [{ data: sales, backgroundColor: 'rgba(0,212,170,0.7)', borderRadius: 6, borderSkipped: false }] },
+        options: { ...baseOpts }
+      });
+      chartInstances.conv = new Chart(document.getElementById('convChart'), {
+        type: 'line',
+        data: { labels: months, datasets: [{ data: conversions, borderColor: C.purple, backgroundColor: 'rgba(167,139,250,0.1)', tension: 0.4, fill: true, pointBackgroundColor: C.purple, pointRadius: 4 }] },
+        options: { ...baseOpts }
+      });
+      new Chart(document.getElementById('visitorChart'), {
+        type: 'line',
+        data: { labels: months, datasets: [
+          { label: 'Visitors', data: visitors, borderColor: C.amber, backgroundColor: 'rgba(251,191,36,0.08)', tension: 0.4, fill: true, pointRadius: 3 },
+          { label: 'Sales ÷10', data: sales.map(s => Math.round(s/10)), borderColor: C.teal, tension: 0.4, pointRadius: 3 }
+        ]},
+        options: { ...baseOpts, plugins: { legend: { display: true, labels: { color: C.text, font: { family:'DM Mono', size:11 }, boxWidth: 10 } } } }
+      });
+      const pieColors = ['#00d4aa','#a78bfa','#fbbf24','#f87171','#60a5fa','#34d399'];
+      new Chart(document.getElementById('pieChart'), {
+        type: 'doughnut',
+        data: { labels: months, datasets: [{ data: sales, backgroundColor: pieColors, borderWidth: 0, hoverOffset: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: C.text, font: { family:'DM Mono', size:10 }, boxWidth: 10, padding: 8 } } } }
+      });
+      chartsBuilt = true;
+    }
+
+    function updateCards(months, sales, visitors, conversions) {
+      const total = sales.reduce((a,b) => a+b, 0);
+      const avg   = Math.round(total / sales.length);
+      const maxIdx = sales.indexOf(Math.max(...sales));
+      document.getElementById('totalSales').textContent       = '₹' + total.toLocaleString();
+      document.getElementById('avgSales').textContent         = '₹' + avg.toLocaleString() + ' avg/month';
+      document.getElementById('totalVisitors').textContent    = visitors.reduce((a,b)=>a+b,0).toLocaleString();
+      document.getElementById('totalConversions').textContent = conversions.reduce((a,b)=>a+b,0).toLocaleString();
+      document.getElementById('bestMonth').textContent        = months[maxIdx];
+      document.getElementById('bestSales').textContent        = '₹' + Math.max(...sales).toLocaleString();
+    }
+
+    function parseCSV(text) {
+      const lines = text.trim().split('\n').map(l => l.split(',').map(v => v.trim().replace(/^"|"$/g, '')));
+      const headers = lines[0];
+      return lines.slice(1).map(row => {
+        const obj = {};
+        headers.forEach((h, i) => obj[h] = row[i]);
+        return obj;
+      });
+    }
+
+    function showSample(reason) {
+      const { months, sales, visitors, conversions } = SAMPLE;
+      buildCharts(months, sales, visitors, conversions);
+      updateCards(months, sales, visitors, conversions);
+      document.getElementById('infoBar').style.display = 'block';
+      document.getElementById('lastUpdated').textContent = 'Sample data — ' + reason;
+    }
+
+    async function fetchData() {
+      try {
+        const res = await fetch(SHEET_CSV_URL);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await res.text();
+        const rows = parseCSV(text);
+        if (!rows.length || !rows[0]['Month']) throw new Error('bad data');
+        const months      = rows.map(r => r['Month']);
+        const sales       = rows.map(r => Number(r['Sales']));
+        const visitors    = rows.map(r => Number(r['Visitors']));
+        const conversions = rows.map(r => Number(r['Conversions']));
+        buildCharts(months, sales, visitors, conversions);
+        updateCards(months, sales, visitors, conversions);
+        document.getElementById('infoBar').style.display = 'none';
+        document.getElementById('lastUpdated').textContent = 'Live from Google Sheets · ' + new Date().toLocaleTimeString();
+      } catch(e) {
+        const isLocal = location.protocol === 'file:';
+        showSample(isLocal ? 'open via server or deploy to Vercel for live data' : 'sheet fetch failed');
+      }
+    }
+
+    // Show sample data instantly, then try live fetch
+    showSample('loading live data...');
+    fetchData();
+    setInterval(fetchData, 300000);
+  </script>
+</body>
+</html>
